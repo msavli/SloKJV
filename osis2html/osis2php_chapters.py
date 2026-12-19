@@ -8,7 +8,7 @@ try:
     tree = etree.parse(xml_path)
     root = tree.getroot()
     print("\n" + "    " + "="*60)
-    print("    KREIRA .html DATOTEKE z osis2html_chapters.py")
+    print("    KREIRA .php DATOTEKE z osis2php_chapters.py")
     print("    " + "="*60)
     print("\n")
     print(f"    Successfully loaded XML from: {xml_path}")
@@ -261,6 +261,14 @@ with open(f"{output_dir}/index.php", "w", encoding="utf-8") as f:
 print(f"      Wrote file: {output_dir}/index.php")
 
 # --- Helper Functions ---
+def chapter_url(book, chap):
+    """Kanoničen URL poglavja: 1. poglavje je brez ?ch=1 (npr. 1Pet.php), ostala 1Pet.php?ch=N."""
+    try:
+        n = int(chap)
+    except (TypeError, ValueError):
+        return f"{book}.php?ch={chap}"
+    return f"{book}.php" if n <= 1 else f"{book}.php?ch={n}"
+
 def process_note_content(note_elem):
     # Začnemo z začetnim besedilom opombe
     content = note_elem.text if note_elem.text else ""
@@ -354,7 +362,7 @@ def process_quote_element(sub_elem, who, chapter_id):
                     else:
                         chap_verse_target = chap_verse
                     chap_num = chap_verse_target.split('.')[0] if '.' in chap_verse_target else chap_verse_target
-                    ref_link = f"<a href='{ref_book}.php?ch={chap_num}#{chap_verse_target}' class='xref-link'>{ref.text or osis_ref}</a>"
+                    ref_link = f"<a href='{chapter_url(ref_book, chap_num)}#{chap_verse_target}' class='xref-link'>{ref.text or osis_ref}</a>"
                     ref_texts.append(ref_link)
                 xref_text = "; ".join(ref_texts)
                 quote_content += f" <span class='xref-container'><span class='xref-ref'>{xref_ref}</span><span class='xref-note hidden' id='xref-{chapter_id}-{xref_ref}'>[{xref_text}]</span></span>"
@@ -409,7 +417,7 @@ def process_title_content(title_elem, chapter_id):
                     else:
                         chap_verse_target = chap_verse
                     chap_num = chap_verse_target.split('.')[0] if '.' in chap_verse_target else chap_verse_target
-                    ref_link = f"<a href='{ref_book}.php?ch={chap_num}#{chap_verse_target}' class='xref-link'>{ref.text or osis_ref}</a>"
+                    ref_link = f"<a href='{chapter_url(ref_book, chap_num)}#{chap_verse_target}' class='xref-link'>{ref.text or osis_ref}</a>"
                     ref_texts.append(ref_link)
                 xref_text = "; ".join(ref_texts)
                 title_content += f"<span class='xref-container'><span class='xref-ref'>{xref_ref}</span><span class='xref-note hidden' id='xref-{chapter_id}-{xref_ref}'>[{xref_text}]</span></span>"
@@ -447,9 +455,17 @@ for i, book in enumerate(books):
     html_content = [
         "<?php",
         "// Določi trenutno poglavje iz GET parametra",
-        "$ch = isset($_GET['ch']) ? max(1, (int)$_GET['ch']) : 1;",
         f"$total_ch = NUM_CHAPTERS_PLACEHOLDER;",
+        "$ch = (isset($_GET['ch']) && is_string($_GET['ch'])) ? max(1, (int)$_GET['ch']) : 1;",
         "if ($ch > $total_ch) { $ch = $total_ch; }",
+        "// 301: vsak nekanoničen ?ch (ch=1, ch=0, ch=99, ch=abc, ch=02, ch[]=...) -> kanoničen URL",
+        "if (isset($_GET['ch'])) {",
+        "    $canonical_ch = ($ch > 1) ? (string)$ch : null;",
+        "    if (!is_string($_GET['ch']) || $_GET['ch'] !== $canonical_ch) {",
+        f"        header('Location: https://slokjv.si/{safe_book_id}.php' . ($ch > 1 ? '?ch=' . $ch : ''), true, 301);",
+        "        exit;",
+        "    }",
+        "}",
         "?>",
         "<!DOCTYPE html>",
         '<html lang="sl">',
@@ -457,7 +473,7 @@ for i, book in enumerate(books):
         '    <meta charset="UTF-8">',
         '    <meta name="viewport" content="width=device-width, initial-scale=1.0">',
         f"    <title><?php echo $ch; ?>. poglavje &ndash; {full_title.replace('&nbsp;', ' ')} ({short_title.replace('&nbsp;', ' ')})</title>",
-        f'    <link rel="canonical" href="<?php echo htmlspecialchars(\"{safe_book_id}.php?ch=$ch\"); ?>">',
+        f'    <link rel="canonical" href="https://slokjv.si/{safe_book_id}.php<?php echo $ch > 1 ? \'?ch=\' . $ch : \'\'; ?>">',
         '    <script src="./early-prefs.js"></script>',
         '    <link rel="stylesheet" href="./style.css">',
         "  </head>",
@@ -490,7 +506,7 @@ for i, book in enumerate(books):
     # Navigacija poglavij: vsako poglavje je ?ch=N link
     chapter_nav = (
         " <div class='chapter-nav'>"
-        + " ".join(f"<a href='?ch={num}'>{num}</a>" for num in chapter_nums)
+        + " ".join(f"<a href='{chapter_url(safe_book_id, num)}'>{num}</a>" for num in chapter_nums)
         + "</div>"
     )
     html_content.append(chapter_nav)
@@ -601,7 +617,7 @@ for i, book in enumerate(books):
                                 else:
                                     chap_verse_target = chap_verse
                                 chap_num = chap_verse_target.split('.')[0] if '.' in chap_verse_target else chap_verse_target
-                                ref_link = f"<a href='{ref_book}.php?ch={chap_num}#{chap_verse_target}' class='xref-link'>{ref.text or osis_ref}</a>"
+                                ref_link = f"<a href='{chapter_url(ref_book, chap_num)}#{chap_verse_target}' class='xref-link'>{ref.text or osis_ref}</a>"
                                 ref_texts.append(ref_link)
                             xref_text = "; ".join(ref_texts)
                             verse_content += f"<span class='xref-container'><span class='xref-ref'>{xref_ref}</span><span class='xref-note hidden' id='xref-{chapter_id}-{xref_ref}'>[{xref_text}]</span></span>"
@@ -711,7 +727,7 @@ for i, book in enumerate(books):
 
         # Leva puščica (prejšnje poglavje / prejšnja knjiga)
         if prev_ch >= 1:
-            prev_arrow = f'<a href="?ch={prev_ch}" class="ch-arrow ch-prev ch-smooth" aria-label="Prejšnje poglavje">{SVG_LEFT}</a>'
+            prev_arrow = f'<a href="{chapter_url(safe_book_id, prev_ch)}" class="ch-arrow ch-prev ch-smooth" aria-label="Prejšnje poglavje">{SVG_LEFT}</a>'
         elif prev_book:
             prev_arrow = f'<a href="{prev_book}.php" class="ch-arrow ch-prev" aria-label="Prejšnja knjiga">{SVG_LEFT}</a>'
         else:
@@ -719,7 +735,7 @@ for i, book in enumerate(books):
 
         # Desna puščica (naslednje poglavje / naslednja knjiga)
         if next_ch <= total_chapters:
-            next_arrow = f'<a href="?ch={next_ch}" class="ch-arrow ch-next ch-smooth" aria-label="Naslednje poglavje">{SVG_RIGHT}</a>'
+            next_arrow = f'<a href="{chapter_url(safe_book_id, next_ch)}" class="ch-arrow ch-next ch-smooth" aria-label="Naslednje poglavje">{SVG_RIGHT}</a>'
         elif next_book:
             next_arrow = f'<a href="{next_book}.php" class="ch-arrow ch-next" aria-label="Naslednja knjiga">{SVG_RIGHT}</a>'
         else:
@@ -730,7 +746,7 @@ for i, book in enumerate(books):
         ch_nav = [
             '    <div class="chapter-prev-next">',
             f'      {prev_arrow}',
-            '      <a href="index.php" class="ch-home">Kazalo</a>',
+            '      <a href="/" class="ch-home">Kazalo</a>',
             f'      {next_arrow}',
             f'      {top_arrow}',
             '    </div>',
@@ -796,6 +812,6 @@ for i, book in enumerate(books):
 print(f"    PHP files generated in {output_dir}/")
 
 print("\n" + "    " + "="*60)
-print("    KONCAL KREIRANJE .php DATOTEK z osis2html_chapters.py")
+print("    KONCAL KREIRANJE .php DATOTEK z osis2php_chapters.py")
 print("    " + "="*60)
 print("\n")
